@@ -26,6 +26,13 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    // Opening a FIFO can wait for a writer, before descriptor checks can run.
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a regular file",
+        ));
+    }
     let file = File::open(path)?;
     if !file.metadata()?.is_file() {
         return Err(io::Error::other("expected a regular file"));
@@ -114,6 +121,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rejects_directory_before_open() {
+        let directory = std::env::temp_dir();
+        assert_eq!(
+            read(&directory, 1).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+
     #[test]
     fn verifies_only_the_pinned_unique_handoff_and_ledger() {
         let item = "## P-13 — fixture\nCodex result:";
