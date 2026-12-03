@@ -50,8 +50,10 @@ enum Source {
 }
 
 // Hash the exact UTF-8 working files, including any BOM and uncommitted changes.
-fn read(path: &Path) -> Result<String> {
-    const LIMIT: u64 = 8 * 1024 * 1024;
+const INPUT_LIMIT: u64 = 8 * 1024 * 1024;
+const REPORT_LIMIT: u64 = 64 * 1024 * 1024;
+
+fn read(path: &Path, limit: u64) -> Result<String> {
     let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
     ensure!(
         file.metadata()?.is_file(),
@@ -59,10 +61,10 @@ fn read(path: &Path) -> Result<String> {
         path.display()
     );
     let mut text = String::new();
-    file.take(LIMIT + 1).read_to_string(&mut text)?;
+    file.take(limit + 1).read_to_string(&mut text)?;
     ensure!(
-        text.len() as u64 <= LIMIT,
-        "file exceeds 8 MiB: {}",
+        text.len() as u64 <= limit,
+        "file exceeds {limit} bytes: {}",
         path.display()
     );
     Ok(text)
@@ -103,7 +105,7 @@ struct Inputs(BTreeMap<PathBuf, String>);
 
 impl Inputs {
     fn load(&mut self, path: &Path) -> Result<String> {
-        let raw = read(path)?;
+        let raw = read(path, INPUT_LIMIT)?;
         let digest = steward::chain::digest(&raw);
         if let Some(previous) = self.0.insert(path.to_path_buf(), digest.clone()) {
             ensure!(
@@ -134,6 +136,42 @@ struct Job {
     context: Value,
 }
 
+impl Source {
+    fn record(&self) -> (&Path, &str) {
+        match self {
+            Self::MarkdownCheckbox { path, key, .. } | Self::WorkstreamBoard { path, key } => {
+                (path, key)
+            }
+        }
+    }
+}
+
+// Queue records are top-level list items. Fenced examples can contain literal records.
+fn fence_line(row: &str, fence: &mut Option<(u8, usize)>) -> bool {
+    let trimmed = row.trim_start_matches(' ');
+    if let Some(&ch @ (b'`' | b'~')) = trimmed
+        .as_bytes()
+        .first()
+        .filter(|_| row.len() - trimmed.len() <= 3)
+    {
+        let n = trimmed.bytes().take_while(|c| *c == ch).count();
+        match *fence {
+            Some((delimiter, len))
+                if delimiter == ch && n >= len && trimmed[n..].trim().is_empty() =>
+            {
+                *fence = None;
+                return true;
+            }
+            None if n >= 3 && (ch != b'`' || !trimmed[n..].contains('`')) => {
+                *fence = Some((ch, n));
+                return true;
+            }
+            _ => {}
+        }
+    }
+    fence.is_some()
+}
+
 fn checkbox(
     root: &Path,
     inputs: &mut Inputs,
@@ -143,20 +181,37 @@ fn checkbox(
 ) -> Result<Job> {
     let text = inputs.project_file(root, path)?;
     let marker = format!("`{key}`:");
+    let mut fence = None;
     let matches: Vec<_> = text
         .lines()
         .enumerate()
         .filter_map(|(line, row)| {
+            if fence_line(row, &mut fence) {
+                return None;
+            }
             let (state, task) = row.strip_prefix("- [")?.split_once("] ")?;
-            Some((line + 1, state, task.strip_prefix(&marker)?.trim()))
+            let lower = task.to_ascii_lowercase();
+            let annotations = ["(claiming:", "(claimed:", "(completed:"];
+            let annotated = annotations.iter().any(|a| lower.contains(a));
+            let item = if annotations.iter().any(|a| lower.starts_with(a)) {
+                task.split_once(')')?.1.trim_start()
+            } else {
+                task
+            };
+            Some((
+                line + 1,
+                state,
+                annotated,
+                item.strip_prefix(&marker)?.trim(),
+            ))
         })
         .collect();
-    let [(line, state, task)] = matches.as_slice() else {
+    let [(line, state, annotated, task)] = matches.as_slice() else {
         bail!("missing or ambiguous checkbox {key}")
     };
     ensure!(
-        *state == " " && !task.is_empty() && !acceptance.trim().is_empty(),
-        "checkbox {key} is closed or incomplete"
+        *state == " " && !*annotated && !task.is_empty() && !acceptance.trim().is_empty(),
+        "checkbox {key} is claimed, closed or incomplete"
     );
     Ok(Job {
         key: key.into(),
@@ -303,35 +358,70 @@ fn preview(args: &Args) -> Result<Value> {
     )?;
     let mut roots = BTreeSet::new();
     let mut workspaces = BTreeSet::new();
-    let mut backlog = Vec::new();
+    let mut candidates = Vec::new();
+    let mut record_counts = BTreeMap::new();
     let mut held = Vec::new();
     let mut jobs = BTreeMap::new();
     for pair in args.project.chunks_exact(2) {
-        let profile_path = absolute(&pair[0])?;
-        let profile: Profile = serde_json::from_str(&inputs.load(&profile_path)?)
-            .with_context(|| format!("invalid profile {}", profile_path.display()))?;
-        let root = absolute(&pair[1])?;
+        let binding = (|| -> Result<_> {
+            let path = absolute(&pair[0])?;
+            let profile: Profile = serde_json::from_str(&inputs.load(&path)?)
+                .with_context(|| format!("invalid profile {}", path.display()))?;
+            ensure!(
+                profile.version == 1
+                    && id_valid(&profile.workspace)
+                    && !profile.instructions.is_empty()
+                    && id_valid(profile.source.record().1),
+                "unsupported or incomplete workspace profile"
+            );
+            Ok((path, profile))
+        })();
+        let (profile_path, profile) = match binding {
+            Ok(binding) => binding,
+            Err(reason) => {
+                held.push(json!({"profile":pair[0],"root":pair[1],"reason":format!("{reason:#}")}));
+                continue;
+            }
+        };
         ensure!(
-            profile.version == 1
-                && id_valid(&profile.workspace)
-                && !profile.instructions.is_empty(),
-            "unsupported or incomplete workspace profile"
-        );
-        ensure!(
-            root.is_dir()
-                && roots.insert(root.clone())
-                && workspaces.insert(profile.workspace.to_ascii_lowercase()),
-            "duplicate workspace or invalid root: {}",
+            workspaces.insert(profile.workspace.to_ascii_lowercase()),
+            "duplicate workspace ID: {}",
             profile.workspace
         );
-        let job = match select(&root, &mut inputs, &profile) {
-            Ok(job) => job,
+        let root = match absolute(&pair[1]) {
+            Ok(root) if root.is_dir() => root,
+            result => {
+                let reason = result
+                    .err()
+                    .map_or_else(|| "not a directory".into(), |e| format!("{e:#}"));
+                held.push(json!({"workspace":profile.workspace,"profile":profile_path,"root":pair[1],"reason":reason}));
+                continue;
+            }
+        };
+        ensure!(
+            roots.insert(root.clone()),
+            "duplicate workspace root: {}",
+            profile.workspace
+        );
+        let source = within(&root, profile.source.record().0);
+        let (record, job) = match source
+            .and_then(|source| Ok((source, select(&root, &mut inputs, &profile)?)))
+        {
+            Ok((source, job)) => ((source, job.key.clone()), job),
             Err(reason) => {
                 held.push(json!({"workspace":profile.workspace,"root":root,"reason":format!("{reason:#}")}));
                 continue;
             }
         };
-        ensure!(id_valid(&job.key), "invalid source ID");
+        *record_counts.entry(record.clone()).or_insert(0usize) += 1;
+        candidates.push((record, job, profile, root, profile_path));
+    }
+    let mut backlog = Vec::new();
+    for (record, job, profile, root, profile_path) in candidates {
+        if record_counts[&record] > 1 {
+            held.push(json!({"workspace":profile.workspace,"root":root,"reason":format!("duplicate source record {} in {}", job.key, record.0.display())}));
+            continue;
+        }
         let id = format!("{}/{}", profile.workspace, job.key);
         let task = format!("[{id}] Read-only evidence review. {}", job.question);
         backlog.push(json!({"id":id,"task":task,"acceptance":job.acceptance}));
@@ -363,7 +453,7 @@ fn preview(args: &Args) -> Result<Value> {
     }
     for (path, expected) in &inputs.0 {
         ensure!(
-            &steward::chain::digest(&read(path)?) == expected,
+            &steward::chain::digest(&read(path, INPUT_LIMIT)?) == expected,
             "input changed while routing: {}",
             path.display()
         );
@@ -383,8 +473,9 @@ pub(crate) fn run(args: &Args) -> Result<()> {
             report["held"].as_array().is_some_and(Vec::is_empty),
             "one or more workspace inputs are held"
         );
-        let supplied: Value =
-            serde_json::from_str(read(&absolute(path)?)?.trim_start_matches('\u{feff}'))?;
+        let supplied: Value = serde_json::from_str(
+            read(&absolute(path)?, REPORT_LIMIT)?.trim_start_matches('\u{feff}'),
+        )?;
         ensure!(
             supplied == report,
             "card report differs from the current workspace inputs or scheduler result"
@@ -394,7 +485,12 @@ pub(crate) fn run(args: &Args) -> Result<()> {
             report["cards"].as_array().context("missing cards")?.len()
         );
     } else {
-        println!("{}", serde_json::to_string_pretty(&report)?);
+        let encoded = serde_json::to_string_pretty(&report)?;
+        ensure!(
+            (encoded.len() as u64) < REPORT_LIMIT,
+            "report exceeds {REPORT_LIMIT} bytes"
+        );
+        println!("{encoded}");
     }
     Ok(())
 }

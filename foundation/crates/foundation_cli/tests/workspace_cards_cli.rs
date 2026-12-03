@@ -222,3 +222,99 @@ fn replay_detects_an_intervening_claim_even_if_the_task_text_is_unchanged() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("held"));
 }
+
+#[test]
+fn product_claims_completed_duplicates_and_fenced_examples_do_not_route() {
+    let f = Fixture::new();
+    for queue in [
+        "- [ ] `X1`: inspect (claiming: Alex, today)",
+        "- [ ] (claiming: Alex, today) `X1`: inspect",
+        "- [ ] `X1`: inspect\n- [x] (completed: Alex, today) `X1`: shipped",
+        "  ~~~~text\n~~~\n- [ ] `X1`: example\n  ~~~~",
+        "```md\n- [ ] `X1`: example\n```",
+    ] {
+        write(&f.a, "queue.md", queue);
+        let (_, doc) = f.preview();
+        assert_eq!(doc["cards"].as_array().unwrap().len(), 1, "{queue}");
+        assert_eq!(doc["cards"][0]["workspace"], "beta");
+        assert_eq!(doc["held"][0]["workspace"], "alpha");
+    }
+    write(
+        &f.a,
+        "queue.md",
+        "```\n- [ ] `X1`: example\n```\n- [ ] `X1`: real",
+    );
+    assert_eq!(f.preview().1["cards"][0]["source_record"]["line"], 4);
+}
+
+#[test]
+fn unavailable_project_preserves_healthy_cards_and_blocks_verification() {
+    let f = Fixture::new();
+    fs::rename(&f.a, f.dir.path().join("disconnected")).unwrap();
+    for missing_profile in [false, true] {
+        if missing_profile {
+            fs::remove_file(&f.pa).unwrap();
+        }
+        let (out, doc) = f.preview();
+        assert_eq!(doc["cards"].as_array().unwrap().len(), 1);
+        assert_eq!(doc["cards"][0]["workspace"], "beta");
+        assert_eq!(doc["held"].as_array().unwrap().len(), 1);
+        let report = f.dir.path().join("held.json");
+        fs::write(&report, out.stdout).unwrap();
+        assert!(
+            !f.command()
+                .arg("--verify")
+                .arg(report)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    }
+}
+
+#[test]
+fn overlapping_projects_hold_both_copies_of_the_same_record() {
+    let f = Fixture::new();
+    let mut profile: Value = serde_json::from_slice(&fs::read(&f.pa).unwrap()).unwrap();
+    profile["workspace"] = json!("outer");
+    profile["instructions"] = json!(["alpha/AGENTS.md"]);
+    profile["source"]["path"] = json!("alpha/queue.md");
+    write(f.dir.path(), "outer.json", profile.to_string());
+    let out = f
+        .command()
+        .arg("--project")
+        .arg(f.dir.path().join("outer.json"))
+        .arg(f.dir.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["cards"].as_array().unwrap().len(), 1);
+    assert_eq!(doc["cards"][0]["workspace"], "beta");
+    assert_eq!(doc["held"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn reports_larger_than_one_input_still_verify() {
+    let f = Fixture::new();
+    write(
+        &f.a,
+        "queue.md",
+        format!("- [ ] `X1`: {}", "a".repeat(8 * 1024 * 1024 - 32)),
+    );
+    let out = f.command().output().unwrap();
+    assert!(out.status.success());
+    assert!(out.stdout.len() > 8 * 1024 * 1024);
+    let report = f.dir.path().join("large.json");
+    fs::write(&report, out.stdout).unwrap();
+    assert!(
+        f.command()
+            .arg("--verify")
+            .arg(report)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
