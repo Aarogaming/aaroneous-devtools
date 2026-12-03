@@ -20,7 +20,7 @@ const HANDOFF: &str = "e993bd0813a8d7ecb423cf7ab444df372aea2585659d91482e71e242b
 const LEDGER: &str = "6ef9139cad9724071834f9bf687d0591dc15d660f8778e11208c6c4d0d83d7e5";
 
 fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    steward::job_service::hex(&Sha256::digest(bytes))
 }
 
 fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
