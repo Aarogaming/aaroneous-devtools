@@ -17,6 +17,7 @@ mod scheduler;
 mod table;
 mod topic_case;
 pub mod virtual_patch;
+mod workspace_cards;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -180,6 +181,8 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Preview read-only cards from explicitly selected project workspaces.
+    WorkspaceCards(workspace_cards::Args),
     /// Evaluate a coordination queue and write a read-only scheduling report.
     ScheduleReview {
         #[arg(long)]
@@ -540,6 +543,7 @@ fn main() -> Result<()> {
         Command::DependencyReview { checkout, output } => {
             dependency_review::run(&checkout, &output)
         }
+        Command::WorkspaceCards(args) => workspace_cards::run(&args),
         Command::ScheduleReview {
             queue,
             program,

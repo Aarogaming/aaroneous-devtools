@@ -1,0 +1,224 @@
+use serde_json::{Value, json};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+struct Fixture {
+    dir: tempfile::TempDir,
+    devtools: PathBuf,
+    a: PathBuf,
+    b: PathBuf,
+    pa: PathBuf,
+    pb: PathBuf,
+}
+
+fn write(root: &Path, path: &str, contents: impl AsRef<[u8]>) {
+    let full = root.join(path);
+    fs::create_dir_all(full.parent().unwrap()).unwrap();
+    fs::write(full, contents).unwrap();
+}
+
+fn registry(claims: Value) -> String {
+    json!({"schema_version":1,"kind":"maelstrom-task-claims","executable":false,"claims":claims})
+        .to_string()
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let devtools = dir.path().join("companion");
+        let a = dir.path().join("alpha");
+        let b = dir.path().join("beta");
+        write(
+            &devtools,
+            "governance/COORDINATION_QUEUE.md",
+            "| C1 | x | Review | current owner |\n",
+        );
+        write(
+            &devtools,
+            "governance/MULTITHREAD_PROGRAM.md",
+            "## Capacity model\n## Priority portfolio\n",
+        );
+        write(&a, "AGENTS.md", "Alpha instructions");
+        write(&b, "AGENTS.md", "Beta instructions");
+        write(
+            &a,
+            "queue.md",
+            "- [ ] `X1`: Inspect the registration point\n",
+        );
+        write(&b, "claims.json", registry(json!([])));
+        write(&b, "board.json", json!({"schema_version":1,"kind":"maelstrom-project-workstreams","executable":false,
+            "coordination":{"manual_only":true,"automatic_dispatch":false,"claim_registry":"claims.json"},
+            "workstreams":[{"id":"X1","status":"backlog","owner":"unassigned","next_task":"Inspect saved evidence",
+            "acceptance_criteria":["Cite the input revision"],"depends_on":[]}]}).to_string());
+        let profile = |name: &str, source: Value| {
+            json!({"version":1,"workspace":name,"instructions":["AGENTS.md"],"evidence":[],"source":source}).to_string()
+        };
+        write(
+            dir.path(),
+            "a.json",
+            profile(
+                "alpha",
+                json!({"kind":"markdown_checkbox","key":"X1","path":"queue.md","acceptance":"Cite the source."}),
+            ),
+        );
+        write(
+            dir.path(),
+            "b.json",
+            profile(
+                "beta",
+                json!({"kind":"workstream_board","key":"X1","path":"board.json"}),
+            ),
+        );
+        let pa = dir.path().join("a.json");
+        let pb = dir.path().join("b.json");
+        Self {
+            dir,
+            devtools,
+            a,
+            b,
+            pa,
+            pb,
+        }
+    }
+
+    fn command(&self) -> Command {
+        let mut cli = Command::new(env!("CARGO_BIN_EXE_foundation"));
+        cli.arg("workspace-cards")
+            .arg("--as-of")
+            .arg("2026-12-03T00:00:00Z")
+            .arg("--devtools-root")
+            .arg(&self.devtools)
+            .arg("--project")
+            .arg(&self.pa)
+            .arg(&self.a)
+            .arg("--project")
+            .arg(&self.pb)
+            .arg(&self.b);
+        cli
+    }
+
+    fn preview(&self) -> (Output, Value) {
+        let out = self.command().output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let parsed = serde_json::from_slice(&out.stdout).unwrap();
+        (out, parsed)
+    }
+}
+
+#[test]
+fn two_repos_share_one_tick_without_colliding_on_local_ids() {
+    let f = Fixture::new();
+    let (out, doc) = f.preview();
+    assert_eq!(doc["cards"][0]["id"], "alpha/X1");
+    assert_eq!(doc["cards"][0]["card"]["agent"], "claude");
+    assert_eq!(doc["cards"][1]["id"], "beta/X1");
+    assert_eq!(doc["cards"][1]["card"]["agent"], "codex");
+    assert_eq!(doc["standby"], json!(["opencode", "gemini"]));
+    assert_eq!(doc["schedule_review"]["claimed_or_review_lanes"], 1);
+    assert_eq!(doc["dispatch"], false);
+    assert_eq!(doc["writes_allowed"], false);
+    let report = f.dir.path().join("report.json");
+    fs::write(&report, &out.stdout).unwrap();
+    assert!(
+        f.command()
+            .arg("--verify")
+            .arg(&report)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let mut tampered = doc;
+    tampered["cards"][0]["workspace"] = json!("beta");
+    fs::write(&report, tampered.to_string()).unwrap();
+    assert!(
+        !f.command()
+            .arg("--verify")
+            .arg(&report)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    fs::write(&report, out.stdout).unwrap();
+    write(&f.b, "AGENTS.md", "Changed ownership instructions");
+    assert!(
+        !f.command()
+            .arg("--verify")
+            .arg(&report)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn conflicting_claim_holds_only_its_workspace() {
+    let f = Fixture::new();
+    let claim = json!([{"task_id":"T9","workstream_id":"X1","owner":"opencode","state":"active"}]);
+    write(&f.b, "claims.json", registry(claim));
+    let (_, doc) = f.preview();
+    assert_eq!(doc["cards"].as_array().unwrap().len(), 1);
+    assert_eq!(doc["cards"][0]["id"], "alpha/X1");
+    assert!(
+        doc["held"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("owned by opencode")
+    );
+    write(&f.a, "queue.md", "- [x] `X1`: completed\n");
+    let (_, doc) = f.preview();
+    assert_eq!(doc["cards"], json!([]));
+    assert_eq!(doc["held"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn wrong_root_duplicate_record_and_escaping_registry_never_produce_a_card() {
+    let f = Fixture::new();
+    let mut changed: Value =
+        serde_json::from_slice(&fs::read(f.b.join("board.json")).unwrap()).unwrap();
+    changed["coordination"]["claim_registry"] = json!("../claims.json");
+    write(&f.b, "board.json", changed.to_string());
+    write(&f.a, "queue.md", "- [ ] `X1`: first\n- [ ] `X1`: second\n");
+    let (_, doc) = f.preview();
+    assert_eq!(doc["cards"], json!([]));
+    let errors = doc["held"].to_string();
+    assert!(errors.contains("ambiguous checkbox") && errors.contains("workspace-relative"));
+    assert!(
+        !f.command()
+            .arg("--project")
+            .arg(&f.pa)
+            .arg(&f.a)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    fs::copy(&f.pb, &f.pa).unwrap();
+    let out = f.command().output().unwrap();
+    assert!(!out.status.success());
+}
+
+#[test]
+fn replay_detects_an_intervening_claim_even_if_the_task_text_is_unchanged() {
+    let f = Fixture::new();
+    let (out, _) = f.preview();
+    let report = f.dir.path().join("report.json");
+    fs::write(&report, out.stdout).unwrap();
+    write(
+        &f.b,
+        "claims.json",
+        registry(
+            json!([{"task_id":"X1","workstream_id":"other","owner":"gemini","state":"active"}]),
+        ),
+    );
+    let out = f.command().arg("--verify").arg(report).output().unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("held"));
+}
