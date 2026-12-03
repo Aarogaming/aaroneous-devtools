@@ -2,7 +2,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -101,24 +101,44 @@ fn within(root: &Path, rel: &Path) -> Result<PathBuf> {
 }
 
 #[derive(Default)]
-struct Inputs(BTreeMap<PathBuf, String>);
+struct Inputs {
+    hashes: BTreeMap<PathBuf, String>,
+    changed: Option<PathBuf>,
+}
 
 impl Inputs {
     fn load(&mut self, path: &Path) -> Result<String> {
         let raw = read(path, INPUT_LIMIT)?;
         let digest = steward::chain::digest(&raw);
-        if let Some(previous) = self.0.insert(path.to_path_buf(), digest.clone()) {
-            ensure!(
-                previous == digest,
-                "input changed while routing: {}",
-                path.display()
-            );
+        match self.hashes.entry(path.to_path_buf()) {
+            Entry::Occupied(e) if e.get() != &digest => {
+                self.changed = Some(path.to_owned());
+                bail!("input changed while routing: {}", path.display());
+            }
+            Entry::Vacant(e) => {
+                e.insert(digest);
+            }
+            _ => {}
         }
         Ok(raw.trim_start_matches('\u{feff}').to_owned())
     }
 
     fn project_file(&mut self, root: &Path, rel: &Path) -> Result<String> {
         self.load(&within(root, rel)?)
+    }
+
+    fn verify(&self) -> Result<()> {
+        if let Some(path) = &self.changed {
+            bail!("input changed while routing: {}", path.display());
+        }
+        for (path, expected) in &self.hashes {
+            ensure!(
+                &steward::chain::digest(&read(path, INPUT_LIMIT)?) == expected,
+                "input changed while routing: {}",
+                path.display()
+            );
+        }
+        Ok(())
     }
 }
 
@@ -456,18 +476,12 @@ fn preview(args: &Args) -> Result<Value> {
         entry["card"] = native;
         cards.push(entry);
     }
-    for (path, expected) in &inputs.0 {
-        ensure!(
-            &steward::chain::digest(&read(path, INPUT_LIMIT)?) == expected,
-            "input changed while routing: {}",
-            path.display()
-        );
-    }
+    inputs.verify()?;
     Ok(
         json!({"kind":"devtools.workspace-card-preview","version":1,"mode":"read-only",
         "dispatch":false,"writes_allowed":false,"tick":args.tick,"as_of":args.as_of,"scope":"selected local backlog items",
         "schedule_review":schedule,"cards":cards,"standby":standby,"held":held,"unassigned":jobs.into_values().collect::<Vec<_>>(),
-        "input_sha256":inputs.0}),
+        "input_sha256":inputs.hashes}),
     )
 }
 
@@ -498,4 +512,24 @@ pub(crate) fn run(args: &Args) -> Result<()> {
         println!("{encoded}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changed_shared_input_invalidates_all_cards_even_if_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shared-queue.md");
+        let mut inputs = Inputs::default();
+        std::fs::write(&path, "open").unwrap();
+        inputs.load(&path).unwrap();
+        std::fs::write(&path, "closed").unwrap();
+        assert!(inputs.load(&path).is_err());
+        assert_eq!(inputs.hashes[&path], steward::chain::digest("open"));
+        assert!(inputs.verify().is_err());
+        std::fs::write(&path, "open").unwrap();
+        assert!(inputs.verify().is_err());
+    }
 }
