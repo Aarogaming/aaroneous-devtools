@@ -6,7 +6,7 @@ use std::path::Path;
 const REPORT_KIND: &str = "foundation.schedule-review";
 
 #[derive(Debug, Serialize)]
-struct ScheduleReview {
+pub(crate) struct ScheduleReview {
     schema_version: u32,
     artifact_kind: String,
     queue: String,
@@ -33,12 +33,30 @@ pub(crate) fn run(
         fs::read_to_string(queue).with_context(|| format!("failed to read {}", queue.display()))?;
     let program_text = fs::read_to_string(program)
         .with_context(|| format!("failed to read {}", program.display()))?;
+    let report = evaluate(queue, program, &queue_text, &program_text, primary_capacity)?;
+    validate_output(output)?;
+    fs::write(
+        output,
+        serde_json::to_vec_pretty(&report).context("failed to serialize schedule review")?,
+    )
+    .with_context(|| format!("failed to write {}", output.display()))?;
+    println!("wrote schedule review: {}", output.display());
+    Ok(())
+}
+
+pub(crate) fn evaluate(
+    queue: &Path,
+    program: &Path,
+    queue_text: &str,
+    program_text: &str,
+    primary_capacity: usize,
+) -> Result<ScheduleReview> {
     if !program_text.contains("## Capacity model")
         || !program_text.contains("## Priority portfolio")
     {
         bail!("program is missing required multithread sections");
     }
-    let rows = queue_rows(&queue_text);
+    let rows = queue_rows(queue_text);
     let ready_candidates = rows
         .iter()
         .filter(|(_, status)| status == "Ready")
@@ -69,8 +87,7 @@ pub(crate) fn run(
             "no ready work is available; create work only through documented intake".to_owned(),
         );
     }
-    validate_output(output)?;
-    let report = ScheduleReview {
+    Ok(ScheduleReview {
         schema_version: 1,
         artifact_kind: REPORT_KIND.to_owned(),
         queue: queue.display().to_string(),
@@ -80,14 +97,7 @@ pub(crate) fn run(
         ready_candidates,
         recommended_claims,
         findings,
-    };
-    fs::write(
-        output,
-        serde_json::to_vec_pretty(&report).context("failed to serialize schedule review")?,
-    )
-    .with_context(|| format!("failed to write {}", output.display()))?;
-    println!("wrote schedule review: {}", output.display());
-    Ok(())
+    })
 }
 
 fn queue_rows(input: &str) -> Vec<(String, String)> {

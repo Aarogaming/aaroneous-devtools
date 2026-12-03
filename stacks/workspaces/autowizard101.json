@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "workspace": "autowizard101",
+  "instructions": [
+    "AGENTS.md",
+    "WORKER_MANUAL.md"
+  ],
+  "evidence": [
+    "docs/GAME_KNOWLEDGE_DATABASE.md",
+    "docs/W101_KNOWLEDGE_IMPORT.md",
+    "docs/coordination/results/W101-KNOWLEDGE-AUDIT-01.md"
+  ],
+  "source": {
+    "kind": "workstream_board",
+    "path": "docs/coordination/workstreams.json",
+    "key": "CORE-KNOWLEDGE"
+  }
+}

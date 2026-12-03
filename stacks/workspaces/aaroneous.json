@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "workspace": "aaroneous",
+  "instructions": [
+    "AGENTS.md"
+  ],
+  "evidence": [
+    "crates/capabilities/src/tools.rs",
+    "docs/architecture/CAPABILITY_MANIFEST.md"
+  ],
+  "source": {
+    "kind": "markdown_checkbox",
+    "path": "docs/handoff/QUEUE.md",
+    "key": "workspace.stale_todo_sweep",
+    "acceptance": "Identify the registration point and any existing stale-TODO tool. Cite the queue row and source path before proposing a scoped implementation claim."
+  }
+}
