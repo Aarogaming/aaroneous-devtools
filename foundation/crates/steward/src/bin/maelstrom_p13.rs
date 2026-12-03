@@ -41,20 +41,25 @@ fn document(path: &Path) -> io::Result<String> {
     Ok(text.trim_start_matches('\u{feff}').replace("\r\n", "\n"))
 }
 
-fn attach(pipeline: &str, ledger: &str) -> &'static str {
-    let mut matches = pipeline
-        .split("\n## ")
-        .filter(|s| s.trim_start_matches("## ").starts_with("P-13 — "));
-    if let Some(section) = matches.next() {
-        let section = format!("## {}", section.trim_start_matches("## ").trim());
-        if matches.next().is_none()
-            && digest(section.as_bytes()) == HANDOFF
-            && digest(ledger.trim().as_bytes()) == LEDGER
-        {
-            return "open";
+fn attach(pipeline: &str, ledger: &str, handoff_pin: &str, ledger_pin: &str) -> &'static str {
+    let mut sections = pipeline.split_inclusive('\n').scan(0usize, |offset,line| {
+        let start=*offset;
+        *offset+=line.len();
+        Some((start,line))
+    }).filter(|(_,line)|line.starts_with("## ")).peekable();
+    let mut section = None;
+    while let Some((start, heading)) = sections.next() {
+        if heading.starts_with("## P-13 � ") {
+            if section.is_some() {return "requires-reconciliation";}
+            let end=sections.peek().map_or(pipeline.len(), |(offset,_)| *offset);
+            section=Some(pipeline[start..end].trim_end());
         }
     }
-    "requires-reconciliation"
+    if section.is_some_and(|text|digest(text.as_bytes())==handoff_pin) && digest(ledger.trim().as_bytes())==ledger_pin {
+        "open"
+    } else {
+        "requires-reconciliation"
+    }
 }
 
 fn inspect(docs: &Path, fixture: &Path) -> Result<Value, Box<dyn std::error::Error>> {
@@ -74,7 +79,7 @@ fn inspect(docs: &Path, fixture: &Path) -> Result<Value, Box<dyn std::error::Err
     let pipeline = document(&docs.join("PIPELINE.md"))?;
     let ledger = document(&docs.join("LIVE_QUALIFICATION_RECORD.md"))?;
     Ok(
-        json!({"workspace":"autowizard101","card":"P-13","mode":"read-only","preflight-window":{"status":"verified","scope":"saved private fixture","revision":REVISION,"receipt_sha256":RECEIPT,"executable_sha256":RUNNER,"harness_sha256":HARNESS},"onboard-start":{"status":attach(&pipeline,&ledger),"evidence_scope":"supplied handoff and qualification record"},"pipeline_sha256":digest(pipeline.as_bytes()),"qualification_record_sha256":digest(ledger.as_bytes())}),
+        json!({"workspace":"autowizard101","card":"P-13","mode":"read-only","preflight-window":{"status":"verified","scope":"saved private fixture","revision":REVISION,"receipt_sha256":RECEIPT,"executable_sha256":RUNNER,"harness_sha256":HARNESS},"onboard-start":{"status":attach(&pipeline,&ledger,HANDOFF,LEDGER),"evidence_scope":"supplied handoff and qualification record"},"pipeline_sha256":digest(pipeline.as_bytes()),"qualification_record_sha256":digest(ledger.as_bytes())}),
     )
 }
 
@@ -94,10 +99,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
     #[test]
-    fn missing_changed_or_duplicate_handoffs_cannot_confirm_an_open_check() {
-        for pipeline in ["", "## P-13 — replacement", "\n## P-13 — a\n## P-13 — b"] {
-            assert_eq!(attach(pipeline, ""), "requires-reconciliation");
+    fn verifies_only_the_pinned_unique_handoff_and_ledger() {
+        let item = "## P-13 � fixture\nCodex result:";
+        let hp=digest(item.as_bytes());
+        let lp=digest(b"record");
+        let check=|p:&str,l:&str|attach(p,l,&hp,&lp);
+        assert_eq!(check(&format!("## Other\na\n{item}\n## Later\nx"),"record"),"open");
+        for changed in [String::new(),format!("## {item}"),format!("{item} PASS"),format!("{item}\n{item}")] {
+            assert_eq!(check(&changed,"record"),"requires-reconciliation");
         }
+        assert_eq!(check(item,"new verdict"),"requires-reconciliation");
     }
     #[test]
     fn rejects_ambient_inputs() {
