@@ -19,6 +19,8 @@ const HARNESS: &str = "2d54eaffd6dfe4c23792d57cbe7e76504c924f70593c46324e405313e
 const HANDOFF: &str = "e993bd0813a8d7ecb423cf7ab444df372aea2585659d91482e71e242bbff49fe";
 const LEDGER: &str = "6ef9139cad9724071834f9bf687d0591dc15d660f8778e11208c6c4d0d83d7e5";
 
+const OBSERVE_LEDGER: &str = "792bdf0bcf2ebcf5aad486a26b1d1fa863ab2cf1bfc5e81268916f73415d4815";
+
 fn digest(bytes: &[u8]) -> String {
     steward::job_service::hex(&Sha256::digest(bytes))
 }
@@ -63,10 +65,14 @@ fn attach(pipeline: &str, ledger: &str, handoff_pin: &str, ledger_pin: &str) -> 
             section = Some(pipeline[start..end].trim_end());
         }
     }
-    if section.is_some_and(|text| digest(text.as_bytes()) == handoff_pin)
-        && digest(ledger.trim().as_bytes()) == ledger_pin
-    {
+    if !section.is_some_and(|text| digest(text.as_bytes()) == handoff_pin) {
+        return "requires-reconciliation";
+    }
+    let current = digest(ledger.trim().as_bytes());
+    if current == ledger_pin {
         "open"
+    } else if current == OBSERVE_LEDGER {
+        "observe-pass-recorded; play-without-target-open"
     } else {
         "requires-reconciliation"
     }
