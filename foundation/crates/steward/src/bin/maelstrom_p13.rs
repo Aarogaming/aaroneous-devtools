@@ -42,20 +42,30 @@ fn document(path: &Path) -> io::Result<String> {
 }
 
 fn attach(pipeline: &str, ledger: &str, handoff_pin: &str, ledger_pin: &str) -> &'static str {
-    let mut sections = pipeline.split_inclusive('\n').scan(0usize, |offset,line| {
-        let start=*offset;
-        *offset+=line.len();
-        Some((start,line))
-    }).filter(|(_,line)|line.starts_with("## ")).peekable();
+    let mut sections = pipeline
+        .split_inclusive('\n')
+        .scan(0usize, |offset, line| {
+            let start = *offset;
+            *offset += line.len();
+            Some((start, line))
+        })
+        .filter(|(_, line)| line.starts_with("## "))
+        .peekable();
     let mut section = None;
     while let Some((start, heading)) = sections.next() {
-        if heading.starts_with("## P-13 — ") {
-            if section.is_some() {return "requires-reconciliation";}
-            let end=sections.peek().map_or(pipeline.len(), |(offset,_)| *offset);
-            section=Some(pipeline[start..end].trim_end());
+        if heading.starts_with("## P-13 â€” ") {
+            if section.is_some() {
+                return "requires-reconciliation";
+            }
+            let end = sections
+                .peek()
+                .map_or(pipeline.len(), |(offset, _)| *offset);
+            section = Some(pipeline[start..end].trim_end());
         }
     }
-    if section.is_some_and(|text|digest(text.as_bytes())==handoff_pin) && digest(ledger.trim().as_bytes())==ledger_pin {
+    if section.is_some_and(|text| digest(text.as_bytes()) == handoff_pin)
+        && digest(ledger.trim().as_bytes()) == ledger_pin
+    {
         "open"
     } else {
         "requires-reconciliation"
@@ -100,15 +110,23 @@ mod tests {
     use super::*;
     #[test]
     fn verifies_only_the_pinned_unique_handoff_and_ledger() {
-        let item = "## P-13 — fixture\nCodex result:";
-        let hp=digest(item.as_bytes());
-        let lp=digest(b"record");
-        let check=|p:&str,l:&str|attach(p,l,&hp,&lp);
-        assert_eq!(check(&format!("## Other\na\n{item}\n## Later\nx"),"record"),"open");
-        for changed in [String::new(),format!("## {item}"),format!("{item} PASS"),format!("{item}\n{item}")] {
-            assert_eq!(check(&changed,"record"),"requires-reconciliation");
+        let item = "## P-13 â€” fixture\nCodex result:";
+        let hp = digest(item.as_bytes());
+        let lp = digest(b"record");
+        let check = |p: &str, l: &str| attach(p, l, &hp, &lp);
+        assert_eq!(
+            check(&format!("## Other\na\n{item}\n## Later\nx"), "record"),
+            "open"
+        );
+        for changed in [
+            String::new(),
+            format!("## {item}"),
+            format!("{item} PASS"),
+            format!("{item}\n{item}"),
+        ] {
+            assert_eq!(check(&changed, "record"), "requires-reconciliation");
         }
-        assert_eq!(check(item,"new verdict"),"requires-reconciliation");
+        assert_eq!(check(item, "new verdict"), "requires-reconciliation");
     }
     #[test]
     fn rejects_ambient_inputs() {
