@@ -318,3 +318,37 @@ fn reports_larger_than_one_input_still_verify() {
             .success()
     );
 }
+
+#[test]
+fn alias_cannot_route_work_with_a_different_claim_registry() {
+    let f = Fixture::new();
+    write(
+        &f.b,
+        "claims.json",
+        registry(json!([{"task_id":"T9","workstream_id":"X1","owner":"seat","state":"active"}])),
+    );
+    write(f.dir.path(), "claims.json", registry(json!([])));
+    let mut outer: Value = serde_json::from_slice(&fs::read(&f.pb).unwrap()).unwrap();
+    outer["workspace"] = json!("outer");
+    outer["instructions"] = json!(["beta/AGENTS.md"]);
+    outer["source"]["path"] = json!("beta/board.json");
+    write(f.dir.path(), "outer.json", outer.to_string());
+    let out = f
+        .command()
+        .arg("--project")
+        .arg(f.dir.path().join("outer.json"))
+        .arg(f.dir.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["cards"].as_array().unwrap().len(), 1);
+    assert_eq!(doc["cards"][0]["workspace"], "alpha");
+    assert!(doc["held"].as_array().unwrap().iter().all(|v| {
+        v["reason"]
+            .as_str()
+            .unwrap()
+            .contains("duplicate source record")
+    }));
+    assert_eq!(doc["held"].as_array().unwrap().len(), 2);
+}

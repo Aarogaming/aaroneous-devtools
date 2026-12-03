@@ -403,25 +403,30 @@ fn preview(args: &Args) -> Result<Value> {
             "duplicate workspace root: {}",
             profile.workspace
         );
-        let source = within(&root, profile.source.record().0);
-        let (record, job) = match source
-            .and_then(|source| Ok((source, select(&root, &mut inputs, &profile)?)))
-        {
-            Ok((source, job)) => ((source, job.key.clone()), job),
+        let (source, key) = profile.source.record();
+        let record = match within(&root, source) {
+            Ok(path) => (path, key.to_owned()),
             Err(reason) => {
                 held.push(json!({"workspace":profile.workspace,"root":root,"reason":format!("{reason:#}")}));
                 continue;
             }
         };
         *record_counts.entry(record.clone()).or_insert(0usize) += 1;
-        candidates.push((record, job, profile, root, profile_path));
+        candidates.push((record, profile, root, profile_path));
     }
     let mut backlog = Vec::new();
-    for (record, job, profile, root, profile_path) in candidates {
+    for (record, profile, root, profile_path) in candidates {
         if record_counts[&record] > 1 {
-            held.push(json!({"workspace":profile.workspace,"root":root,"reason":format!("duplicate source record {} in {}", job.key, record.0.display())}));
+            held.push(json!({"workspace":profile.workspace,"root":root,"reason":format!("duplicate source record {} in {}", record.1, record.0.display())}));
             continue;
         }
+        let job = match select(&root, &mut inputs, &profile) {
+            Ok(job) => job,
+            Err(reason) => {
+                held.push(json!({"workspace":profile.workspace,"root":root,"reason":format!("{reason:#}")}));
+                continue;
+            }
+        };
         let id = format!("{}/{}", profile.workspace, job.key);
         let task = format!("[{id}] Read-only evidence review. {}", job.question);
         backlog.push(json!({"id":id,"task":task,"acceptance":job.acceptance}));
