@@ -1,5 +1,11 @@
 # Parallel Coordination Queue
 
+## Maelstrom operating boundaries - 2026-12-03
+
+| ID | Scope | Status | Owner | Branch | Started UTC | Evidence / handoff |
+| --- | --- | --- | --- | --- | --- | --- |
+| C198 | Owner-approved Maelstrom and Devtools operating boundaries. Exact paths: new architecture/MAELSTROM_DEVTOOLS_INTEGRATION.md; architecture/CONSTELLATION_OPERATIONS.md (direction link); governance/MASTER_PLAYBOOK.md (navigation link); governance/DECISIONS.md (dated decision); own queue row. Documentation only. | Review | Codex; independent reviewer required | codex/maelstrom-operating-boundaries | 2026-12-04T02:57:36Z | Contribution-ID C198/codex-maelstrom-boundaries-v1. Owner requests official documentation on 2026-12-03. Reconcile supplied Superstack roadmap with existing C196/PR302 routing and C197/PR303 adapter; preserve C195/PR291 ontology ownership. Validation: four-document UTF8/LF, whitespace and local-link check exit code 0; git diff --check exit code 0. Documentation-only: Rust tests not applicable. Commit and coordination gate evidence follow in shared queue. Paths released for independent review. No schemas, runtime activation or source adoption. Rollback documentation increment; independent review before merge. |
+
 ## Dependency-review output guard - 2026-11-09
 
 | ID | Scope | Status | Owner | Branch | Started UTC | Evidence / handoff |
