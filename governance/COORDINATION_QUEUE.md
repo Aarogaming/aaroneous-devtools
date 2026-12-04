@@ -1,5 +1,17 @@
 # Parallel Coordination Queue
 
+## Native Round Table and library boundary
+
+| ID | Scope | Status | Owner | Branch | Started UTC | Evidence / handoff |
+| --- | --- | --- | --- | --- | --- | --- |
+| C201 | Owner-directed library/runtime clarification and native Round Table first-slice contract. Exact paths: FOUNDATION_BOUNDARY.md; new contracts/round-table-native-v1.md; own C201 queue row only. Documentation only; no Maelstrom, product or service edits. | Review | Codex QC; independent reviewer required | codex/combined-stack-foundation | 2026-12-04T04:05:50.588639+00:00 | Contribution-ID: C201/codex-native-round-table-contract-v1. Source: owner says Aaroneous is the scripts-library analogue, Devtools builds library/runtime, continue native Studio integration. C199 paths released for independent review; same producer clarification preserves its pending acceptance. C198/C200 and Maelstrom staged Operations paths excluded. Acceptance: actual board read API/pagination fixtures, UTF8/LF/local links, diff and coordination checks. Rollback documentation increment; independent review before Done. Producer commit 8c0018261d7b69a3b5bc195275ee9372e518795b (before evidence-row correction). Producer verification: six read-only API pages yielded 345 unique IDs matching retained entries; zero board writes; no token saved. UTF8/LF/local links and git diff --check exit 0. Native pane NOT implemented. Paths released for independent review; no self-acceptance. |
+
+## Combined-stack foundation boundary - 2026-12-03
+
+| ID | Scope | Status | Owner | Branch | Started UTC | Evidence / handoff |
+| --- | --- | --- | --- | --- | --- | --- |
+| C199 | Owner-directed combined-stack foundation boundary. Exact paths: FOUNDATION_BOUNDARY.md; this C199 queue row only. Complement C198 integration documentation without editing its reserved paths. | Review | Codex QC; independent reviewer required | codex/combined-stack-foundation | 2026-12-04T03:02:04.568690+00:00 | Contribution-ID: C199/codex-combined-stack-foundation-v1. Direct owner instruction in this chat: Aaroneous closest to the machine, Maelstrom closest to an executive branch, Devtools coordinates contributions, updates, patches and alignment across projects; Zed/gitr and other replaceable projects compose the combined program. Documentation only; preserve independent runtime/build boundaries and existing claim/review gates. Prior C164 broad documentation reservation is historical (2026-10-12); this explicit successor scope takes FOUNDATION_BOUNDARY.md only, no disposition of earlier work. Gate: UTF8/LF, links, diff and coordination evidence checks. Rollback this bounded documentation increment. Independent review before merge; no new implementation or execution authority.  Producer verification: python -B D:/aaroneous-devtools/tmp/aaroneous-qc/validate-c199-docs.py <checkout> exit 0 (UTF8/LF, five local links, role and claim assertions); git diff --check exit 0. Retained validation: tmp/aaroneous-qc/c199-documentation-validation.log; checkout C:/Users/aarog/.codex/worktrees/workflow-pin-reversibility/aaroneous-devtools. Commit and coordination check recorded in PR after commit. No self-acceptance; paths released to independent review. |
+
 ## Dependency-review output guard - 2026-11-09
 
 | ID | Scope | Status | Owner | Branch | Started UTC | Evidence / handoff |
