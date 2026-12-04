@@ -1,5 +1,11 @@
 # Parallel Coordination Queue
 
+## Combined-stack foundation boundary - 2026-12-03
+
+| ID | Scope | Status | Owner | Branch | Started UTC | Evidence / handoff |
+| --- | --- | --- | --- | --- | --- | --- |
+| C199 | Owner-directed combined-stack foundation boundary. Exact paths: FOUNDATION_BOUNDARY.md; this C199 queue row only. Complement C198 integration documentation without editing its reserved paths. | Review | Codex QC; independent reviewer required | codex/combined-stack-foundation | 2026-12-04T03:02:04.568690+00:00 | Contribution-ID: C199/codex-combined-stack-foundation-v1. Direct owner instruction in this chat: Aaroneous closest to the machine, Maelstrom closest to an executive branch, Devtools coordinates contributions, updates, patches and alignment across projects; Zed/gitr and other replaceable projects compose the combined program. Documentation only; preserve independent runtime/build boundaries and existing claim/review gates. Prior C164 broad documentation reservation is historical (2026-10-12); this explicit successor scope takes FOUNDATION_BOUNDARY.md only, no disposition of earlier work. Gate: UTF8/LF, links, diff and coordination evidence checks. Rollback this bounded documentation increment. Independent review before merge; no new implementation or execution authority.  Producer verification: python -B D:/aaroneous-devtools/tmp/aaroneous-qc/validate-c199-docs.py <checkout> exit 0 (UTF8/LF, five local links, role and claim assertions); git diff --check exit 0. Retained validation: tmp/aaroneous-qc/c199-documentation-validation.log; checkout C:/Users/aarog/.codex/worktrees/workflow-pin-reversibility/aaroneous-devtools. Commit and coordination check recorded in PR after commit. No self-acceptance; paths released to independent review. |
+
 ## Dependency-review output guard - 2026-11-09
 
 | ID | Scope | Status | Owner | Branch | Started UTC | Evidence / handoff |
