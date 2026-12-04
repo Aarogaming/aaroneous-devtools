@@ -3,6 +3,21 @@
 Short decisions prevent rediscovering old tradeoffs. Add a dated entry when a choice affects a
 contract, dependency direction, security boundary, or long-term maintenance cost.
 
+## 2026-12-03 - Maelstrom workbench and independent Devtools operations
+
+Owner approved the [Maelstrom and Devtools operating boundaries](../architecture/MAELSTROM_DEVTOOLS_INTEGRATION.md)
+for maintained documentation. Maelstrom owns the native workbench; Devtools owns
+operational coordination and remains independently usable. Resource owners admit
+and enforce effects. Aaroneous supplies qualified reusable primitives without a
+reverse dependency. Zed and gitr are replaceable process adapters; Overwolf is a
+window-lifecycle reference, not an adopted runtime requirement.
+
+Preserve source facts, scheduler proposals, accepted authority and evidence as
+distinct contract concepts. Advance the offline read-only workbench alongside
+controlled-execution qualification. Reconcile existing C196/C197 implementations
+before adding another provider. This decision adopts architectural direction;
+it does not accept open implementations, publish a wire schema or enable effects.
+
 ## 2026-09-28 — Wrote the cross-agent coordination protocol AGENTS.md already pointed to
 
 `AGENTS.md` (Product repo) has referenced `governance/CROSS_AGENT_COORDINATION_PROTOCOL.md` and

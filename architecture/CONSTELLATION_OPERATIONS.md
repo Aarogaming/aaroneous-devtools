@@ -8,6 +8,11 @@ this direction as a PR. [Boundary](../FOUNDATION_BOUNDARY.md),
 
 ## Direction
 
+The owner-approved [Maelstrom and Devtools operating boundaries](MAELSTROM_DEVTOOLS_INTEGRATION.md)
+define the native workbench, replaceable clients and resource-owner admission
+responsibilities. Use that document for cross-product integration and its read-only
+demonstration; the lifecycle and qualification rules here remain in force.
+
 Devtools is the gatekeeper and scratchpad of Aaroneous: experiment, collect and
 qualify evidence, coordinate work, and operate approved capabilities. The devtools
 server consumes explicitly selected, version-pinned stable Aaroneous interfaces.

@@ -13,6 +13,7 @@ content hash. Refresh live claims, PR heads and task evidence independently.
 | Scope and dependency boundary | [Agent guide](../AGENTS.md), [boundary](../FOUNDATION_BOUNDARY.md), [operating model](OPERATING_MODEL.md) |
 | Current claims, gates and handoff | [Canonical queue](COORDINATION_QUEUE.md), open claim/implementation PRs, [coordination protocol](CROSS_AGENT_COORDINATION_PROTOCOL.md) |
 | Priorities and capacity | [Multithread program](MULTITHREAD_PROGRAM.md); portfolio is not a Ready grant |
+| Maelstrom workbench and Devtools integration | [Operating boundaries](../architecture/MAELSTROM_DEVTOOLS_INTEGRATION.md); owner-approved direction, separate implementation and qualification gates |
 | Devtools proving ground and server direction | [Constellation architecture](../architecture/CONSTELLATION_OPERATIONS.md), [maintenance delivery map](../architecture/MAINTENANCE_PROGRAM.md) |
 | Guild initialization and industrial qualification | [Staged plan](../architecture/GUILD_INITIALIZATION_PLAN.md), [2026-10-20 source/deployment comparison](../inventories/GUILD_READINESS_2026-10-20.md); proposed exits, not deployment certification or new authority |
 | Topics, refinement, consent, recycling and aging | [Proposed lifecycle v1](../contracts/constellation-lifecycle-v1.md); specified is not implemented |
