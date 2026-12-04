@@ -1,5 +1,11 @@
 # Parallel Coordination Queue
 
+## Native Round Table and library boundary
+
+| ID | Scope | Status | Owner | Branch | Started UTC | Evidence / handoff |
+| --- | --- | --- | --- | --- | --- | --- |
+| C201 | Owner-directed library/runtime clarification and native Round Table first-slice contract. Exact paths: FOUNDATION_BOUNDARY.md; new contracts/round-table-native-v1.md; own C201 queue row only. Documentation only; no Maelstrom, product or service edits. | Review | Codex QC; independent reviewer required | codex/combined-stack-foundation | 2026-12-04T04:05:50.588639+00:00 | Contribution-ID: C201/codex-native-round-table-contract-v1. Source: owner says Aaroneous is the scripts-library analogue, Devtools builds library/runtime, continue native Studio integration. C199 paths released for independent review; same producer clarification preserves its pending acceptance. C198/C200 and Maelstrom staged Operations paths excluded. Acceptance: actual board read API/pagination fixtures, UTF8/LF/local links, diff and coordination checks. Rollback documentation increment; independent review before Done. Producer commit 8c0018261d7b69a3b5bc195275ee9372e518795b (before evidence-row correction). Producer verification: six read-only API pages yielded 345 unique IDs matching retained entries; zero board writes; no token saved. UTF8/LF/local links and git diff --check exit 0. Native pane NOT implemented. Paths released for independent review; no self-acceptance. |
+
 ## Combined-stack foundation boundary - 2026-12-03
 
 | ID | Scope | Status | Owner | Branch | Started UTC | Evidence / handoff |

@@ -34,6 +34,19 @@ release and execution remain subject to their existing verification and authorit
 | Zed, gitr and other selected projects | Supply replaceable editing, Git and other capabilities through explicit, versioned adapters. A combined user experience does not require shared Rust UI objects, credentials, repository history or one release cadence. |
 | Overwolf patterns | Inform controller, workbench, compact-view and secondary-display lifecycles implemented in Rust. Pattern reuse does not establish an Overwolf dependency, supported overlay or game-event integration. |
 
+Each project remains its own development and execution environment. They are
+cross-contributive: Devtools prepares and verifies contributions to Aaroneous
+and Maelstrom; Maelstrom exposes consumer needs and contributes reusable
+improvements; Aaroneous supplies qualified components to both. The owner's
+scripts-library analogy describes discoverable, reusable capabilities under
+Aaroneous's existing Rust component profiles. Contributions cross boundaries as
+scoped, reviewable changes; the receiving project retains dependency admission,
+verification and release. This does not create a monolithic runtime.
+
+The native [Round Table pane contract](contracts/round-table-native-v1.md) makes
+this cooperation accessible in Studio through a replaceable service adapter.
+The pane is specified, not yet implemented or installed.
+
 Aaroneous owns low-level reusable capability contracts; Maelstrom owns executive
 presentation and its desktop/domain execution; Devtools owns the development and
 maintenance coordination between projects. Scheduling a job, reviewing it and
